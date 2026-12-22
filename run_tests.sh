@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run as root INSIDE an isolated SMP Linux VM. Never force module unload.
+# Chạy với quyền root trong máy ảo Linux có nhiều CPU. Không ép gỡ mô-đun.
 set -euo pipefail
 cd "$(dirname "$0")"
 export LC_ALL=C
@@ -35,8 +35,8 @@ finish() {
         echo 'PASS T15'
     fi
     if (( rc==0 )); then echo 'ALL PASS'; else echo "SUITE FAILED rc=$rc"; fi
-    # mktemp creates the directory as root (0700). Let the invoking student
-    # read just this run after sudo returns, keeping the kernel log private.
+    # mktemp tạo thư mục của root với quyền 0700. Chỉ chuyển quyền sở hữu
+    # nhật ký của lượt này cho người gọi sudo để giữ riêng tư nhật ký kernel.
     if [[ ${SUDO_UID:-} =~ ^[0-9]+$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]]; then
         chown -h "$SUDO_UID:$SUDO_GID" "$out"/*.log "$out" || exit 1
     fi

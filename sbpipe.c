@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* ELT3297: sbpipe, derived from the two-device simplebuf in step12.c. */
+/* ELT3297. sbpipe phát triển từ simplebuf với hai thiết bị trong step12.c. */
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/fs.h>
@@ -66,7 +66,7 @@ static int sbpipe_release(struct inode *inode, struct file *file)
 	return 0;
 }
 
-/* Wait predicates are hints only. Recheck under lock after every wakeup. */
+/* Sau khi thức dậy, phải lấy lại mutex và kiểm tra lại điều kiện chờ. */
 static bool readable(struct sbpipe_dev *dev)
 {
 	return READ_ONCE(dev->count) || !READ_ONCE(dev->writers);
@@ -95,7 +95,7 @@ static ssize_t sbpipe_read(struct file *file, char __user *buf,
 			return -EAGAIN;
 		}
 #ifdef SBPIPE_DEMO
-		/* Deliberate, bounded negative control, built only with DEMO=1. */
+		/* DEMO=1 cố ý giữ mutex khi chờ. Giới hạn thời gian để tránh treo. */
 		ret = wait_event_interruptible_timeout(dev->rd, readable(dev),
 						       msecs_to_jiffies(1500));
 		mutex_unlock(&dev->lock);
@@ -147,7 +147,7 @@ static ssize_t sbpipe_write(struct file *file, const char __user *buf,
 			return ret;
 	}
 
-	/* Only free slots are touched. Publish neither segment on EFAULT. */
+	/* Chỉ ghi vào ô trống. Nếu có lỗi EFAULT, cả hai đoạn vẫn nằm ngoài FIFO. */
 	n = min(count, capacity - dev->count);
 	first = min(n, capacity - dev->tail);
 	if (copy_from_user(dev->data + dev->tail, buf, first) ||

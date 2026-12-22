@@ -24,7 +24,9 @@ cd sbpipe-23020829
 sha256sum -c tests/source.sha256
 ```
 
-Lệnh cuối đối chiếu bốn tệp với mã SHA-256 ghi nhận trong lần kiểm thử làm cơ sở cho báo cáo. Kết quả mong đợi là bốn dòng `OK`.
+Lệnh cuối đối chiếu bốn tệp của bản có chú thích tiếng Việt với [danh sách SHA-256](tests/source.sha256). Kết quả mong đợi là bốn dòng `OK`.
+
+Lần kiểm thử ghi trong báo cáo dùng các tệp trùng với [phiên bản 4b5455f](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f). Mã SHA-256 của lần đó nằm trong [tests/4b5455f.sha256](tests/4b5455f.sha256). Việc dịch chú thích thay đổi mã SHA-256 của `sbpipe.c`, `tests/check.c` và `run_tests.sh`. Các lệnh thực thi và số dòng trong ba tệp này được giữ nguyên.
 
 ## 2. Chạy 16 ca kiểm thử
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report the compiler path on stdout. Do the download and dry build as the VM user.
+# Trả đường dẫn GCC qua stdout. Tải và biên dịch thử bằng tài khoản thường.
 set -euo pipefail
 exec 3>&1
 exec >&2

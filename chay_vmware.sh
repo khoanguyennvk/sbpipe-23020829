@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as the student in an Ubuntu x86-64 VM, not on a production system.
+# Chạy bằng tài khoản thường trong máy ảo Ubuntu x86-64 dành cho thử nghiệm.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 kernel=$(uname -r)

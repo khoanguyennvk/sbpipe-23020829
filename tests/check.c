@@ -85,7 +85,7 @@ static void eof_check(void)
 	close(f);
 }
 
-/* Confirm that the helper actually sleeps in the syscall before unblocking it. */
+/* Chờ luồng phụ ngủ trong lời gọi hệ thống trước khi đánh thức nó. */
 struct job {
 	int fd, events, saved;
 	size_t size;
@@ -188,7 +188,7 @@ static void signals(void)
 }
 static void faults(void)
 {
-	/* Reload before T09 so both cursors start at zero. */
+	/* Nạp lại mô-đun trước T09 để head và tail cùng bắt đầu ở vị trí 0. */
 	int f=op(B,O_RDWR|O_NONBLOCK);
 	size_t page=(size_t)sysconf(_SC_PAGESIZE);
 	unsigned char *m=mmap(NULL,2*page,PROT_READ|PROT_WRITE,
@@ -237,7 +237,7 @@ static void custom(void)
 	close(f);
 }
 
-/* Reconstruct each byte independently from a thread id and sequence number. */
+/* Dựng lại từng byte từ mã luồng và số thứ tự của bản ghi. */
 struct record { uint32_t id,seq; unsigned char payload[56]; };
 _Static_assert(sizeof(struct record)==BLOCK,"64 byte frames");
 static struct record frame(uint32_t id,uint32_t seq)
@@ -261,7 +261,7 @@ static void verify(struct record r)
 	CHECK(r.id<N);
 	struct record ref=frame(r.id,r.seq);
 	CHECK(!memcmp(&r,&ref,sizeof r));
-	/* Only the verifier is serialized. No test lock is held during I/O. */
+	/* Chỉ khóa khi cập nhật bảng kiểm tra. Không giữ khóa khi đọc hoặc ghi. */
 	CHECK(!pthread_mutex_lock(&book_lock));
 	struct ledger *b=&book[r.id];
 	size_t k=r.seq/8;
@@ -343,7 +343,7 @@ static void stress(void)
 }
 static void processes(void)
 {
-	/* Separate processes write short records, exactly one syscall per record. */
+	/* Mỗi tiến trình ghi từng bản ghi ngắn bằng đúng một lần gọi write. */
 	int f=op(A,O_RDONLY),hold=op(A,O_WRONLY);
 	pid_t pid[2];
 	for (int i=0;i<2;i++) {

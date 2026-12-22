@@ -1,4 +1,4 @@
-"""Independent arithmetic check for the design. Does not load a kernel module."""
+"""Kiểm tra các phép tính trên bộ đệm vòng mà không nạp mô-đun kernel."""
 from collections import deque
 from random import Random
 

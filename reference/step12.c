@@ -1,5 +1,5 @@
-/* ELT3297: simplebuf - a memory-backed character device
- * Two devices */
+/* ELT3297. simplebuf là trình điều khiển thiết bị ký tự dùng bộ nhớ.
+ * Mô-đun quản lý hai thiết bị. */
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/fs.h>
@@ -16,26 +16,26 @@ module_param(trace, int, 0444);
 MODULE_PARM_DESC(trace, "log each callback: 0 = off, 1 = on");
 
 struct simplebuf_dev {
-	char	data[BUF_SIZE];		/* the bytes          */
-	size_t	len;			/* how many are valid */
-	struct cdev cdev;		/* its entry in the char-device map */
+	char	data[BUF_SIZE];		/* Vùng lưu dữ liệu. */
+	size_t	len;			/* Số byte hợp lệ. */
+	struct cdev cdev;		/* Mục đăng ký thiết bị ký tự. */
 };
 
-static struct simplebuf_dev devs[NDEVS];	/* one per device: state is not shared */
-static dev_t base_dev;			/* our first number: the kernel picks it */
+static struct simplebuf_dev devs[NDEVS];	/* Mỗi thiết bị có trạng thái riêng. */
+static dev_t base_dev;			/* Số thiết bị đầu tiên do kernel cấp. */
 static struct class *sb_class;		/* /sys/class/simplebuf */
 
-static dev_t sb_devt(int i)		/* the number of device i */
+static dev_t sb_devt(int i)		/* Số hiệu của thiết bị thứ i. */
 {
 	return MKDEV(MAJOR(base_dev), MINOR(base_dev) + i);
 }
 
 static int simplebuf_open(struct inode *inode, struct file *file)
 {
-	struct simplebuf_dev *dev =		/* 1 find */
+	struct simplebuf_dev *dev =		/* Tìm cấu trúc thiết bị. */
 		container_of(inode->i_cdev, struct simplebuf_dev, cdev);
 
-	file->private_data = dev;		/* 2 park */
+	file->private_data = dev;		/* Lưu con trỏ cho các thao tác sau. */
 	if (trace)
 		pr_info("simplebuf: open, minor %u (dev %td)\n",
 			iminor(inode), dev - devs);
@@ -54,16 +54,16 @@ static int simplebuf_release(struct inode *inode, struct file *file)
 static ssize_t simplebuf_read(struct file *file, char __user *buf,
 			      size_t count, loff_t *ppos)
 {
-	struct simplebuf_dev *dev = file->private_data;	/* 3 use */
+	struct simplebuf_dev *dev = file->private_data;	/* Lấy lại con trỏ thiết bị. */
 	size_t n;
 
-	if (*ppos >= dev->len)				/* 1 EOF     */
+	if (*ppos >= dev->len)				/* Đã đọc hết dữ liệu. */
 		return 0;
-	n = min_t(size_t, count, dev->len - *ppos);	/* 2 clamp   */
-	if (copy_to_user(buf, dev->data + *ppos, n))	/* 3 copy    */
+	n = min_t(size_t, count, dev->len - *ppos);	/* Giới hạn số byte đọc. */
+	if (copy_to_user(buf, dev->data + *ppos, n))	/* Chép sang vùng nhớ người dùng. */
 		return -EFAULT;
-	*ppos += n;					/* 4 advance */
-	return n;					/* 5 return  */
+	*ppos += n;					/* Dịch vị trí đọc. */
+	return n;					/* Trả số byte đã đọc. */
 }
 
 static ssize_t simplebuf_write(struct file *file, const char __user *buf,
@@ -72,23 +72,23 @@ static ssize_t simplebuf_write(struct file *file, const char __user *buf,
 	struct simplebuf_dev *dev = file->private_data;
 
 	if (count > sizeof(dev->data))
-		return -ENOSPC;			/* reject oversize */
+		return -ENOSPC;			/* Từ chối yêu cầu vượt dung lượng. */
 	if (count == 0)
-		return 0;			/* keep old data   */
-	dev->len = 0;				/* invalidate      */
+		return 0;			/* Giữ nguyên dữ liệu cũ. */
+	dev->len = 0;				/* Tạm đánh dấu bộ đệm rỗng. */
 	if (copy_from_user(dev->data, buf, count))
 		return -EFAULT;
-	dev->len = count;			/* commit          */
+	dev->len = count;			/* Ghi nhận số byte hợp lệ. */
 	if (trace)
 		pr_info("simplebuf: write %zu bytes to dev %td: %.*s",
 			count, dev - devs, (int)dev->len, dev->data);
-	return count;				/* bytes consumed  */
+	return count;				/* Trả số byte đã ghi. */
 }
 
 static loff_t simplebuf_llseek(struct file *file, loff_t off, int whence)
 {
 	struct simplebuf_dev *dev = file->private_data;
-	loff_t pos;					/* draft  */
+	loff_t pos;					/* Vị trí dự kiến. */
 
 	switch (whence) {
 	case SEEK_SET: pos = off;               break;
@@ -96,15 +96,15 @@ static loff_t simplebuf_llseek(struct file *file, loff_t off, int whence)
 	case SEEK_END: pos = dev->len + off;    break;
 	default:       return -EINVAL;
 	}
-	if (pos < 0 || pos > sizeof(dev->data))		/* check  */
+	if (pos < 0 || pos > sizeof(dev->data))		/* Kiểm tra giới hạn. */
 		return -EINVAL;
-	file->f_pos = pos;				/* commit */
+	file->f_pos = pos;				/* Cập nhật vị trí. */
 	return pos;
 }
 
-/* One table of code for every device: code is shared, state is not */
+/* Các thiết bị dùng chung bảng thao tác và có trạng thái riêng. */
 static const struct file_operations simplebuf_fops = {
-	.owner		= THIS_MODULE,	/* pin the module while a file is open */
+	.owner		= THIS_MODULE,	/* Giữ tham chiếu mô-đun khi còn tệp mở. */
 	.open		= simplebuf_open,
 	.release	= simplebuf_release,
 	.read		= simplebuf_read,
@@ -115,16 +115,16 @@ static const struct file_operations simplebuf_fops = {
 static int __init simplebuf_init(void)
 {
 	struct device *d;
-	int ret, i;			/* i signed: the ladder counts down past 0 */
+	int ret, i;			/* i có dấu vì vòng lặp thu hồi giảm i xuống dưới 0. */
 
 	pr_info("simplebuf: init started\n");
 	if (trace != 0 && trace != 1) {
 		pr_err("simplebuf: trace must be 0 or 1, got %d\n", trace);
-		return -EINVAL;		/* exit() will not be called */
+		return -EINVAL;		/* Kernel sẽ không gọi hàm thoát. */
 	}
 	ret = alloc_chrdev_region(&base_dev, 0, NDEVS, "simplebuf");
 	if (ret)
-		return ret;		/* first resource: nothing to undo */
+		return ret;		/* Chưa cấp tài nguyên nào cần thu hồi. */
 
 	sb_class = class_create("simplebuf");
 	if (IS_ERR(sb_class)) {
@@ -134,12 +134,12 @@ static int __init simplebuf_init(void)
 
 	for (i = 0; i < NDEVS; i++) {
 		cdev_init(&devs[i].cdev, &simplebuf_fops);
-		devs[i].cdev.owner = THIS_MODULE;	/* after cdev_init(): it zeroes the cdev */
-		ret = cdev_add(&devs[i].cdev, sb_devt(i), 1);	/* live from here on */
+		devs[i].cdev.owner = THIS_MODULE;	/* Gán sau cdev_init vì hàm này xóa giá trị cũ. */
+		ret = cdev_add(&devs[i].cdev, sb_devt(i), 1);	/* Thiết bị bắt đầu nhận yêu cầu mở. */
 		if (ret)
 			goto err_devices;
 
-		/* announce AFTER cdev_add(): the node can be opened at once */
+		/* Tạo tệp thiết bị sau cdev_add vì có thể có tiến trình mở ngay. */
 		d = device_create(sb_class, NULL, sb_devt(i), NULL, "simplebuf%d", i);
 		if (IS_ERR(d)) {
 			ret = PTR_ERR(d);
@@ -152,9 +152,9 @@ static int __init simplebuf_init(void)
 	return 0;
 
 err_cdev:
-	cdev_del(&devs[i].cdev);	/* device i's own half */
+	cdev_del(&devs[i].cdev);	/* Hủy phần đã đăng ký của thiết bị i. */
 err_devices:
-	while (--i >= 0) {		/* devices i-1 .. 0, newest first */
+	while (--i >= 0) {		/* Thu hồi từ thiết bị i-1 về 0. */
 		device_destroy(sb_class, sb_devt(i));
 		cdev_del(&devs[i].cdev);
 	}
@@ -168,12 +168,12 @@ static void __exit simplebuf_exit(void)
 {
 	int i = NDEVS;
 
-	while (--i >= 0) {		/* the same ladder, every device built */
-		device_destroy(sb_class, sb_devt(i));	/* the node goes */
-		cdev_del(&devs[i].cdev);		/* no new opens */
+	while (--i >= 0) {		/* Thu hồi lần lượt từ thiết bị cuối. */
+		device_destroy(sb_class, sb_devt(i));	/* Xóa tệp thiết bị. */
+		cdev_del(&devs[i].cdev);		/* Ngăn các lần mở mới. */
 	}
 	class_destroy(sb_class);
-	unregister_chrdev_region(base_dev, NDEVS);	/* same first, same count */
+	unregister_chrdev_region(base_dev, NDEVS);	/* Trả lại đúng dải số đã cấp. */
 	pr_info("simplebuf: unloaded\n");
 }
 
