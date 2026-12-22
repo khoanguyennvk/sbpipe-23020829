@@ -1,4 +1,4 @@
-# sbpipe trên Ubuntu x86-64
+# sbpipe trên QEMU ARM64 và Ubuntu x86-64
 
 **Nguyễn Văn Khoa · 23020829 · K68CE1**
 
@@ -6,9 +6,31 @@ ELT3297 · Lập trình điều khiển thiết bị · Học kỳ I, năm học
 
 `sbpipe.ko` cung cấp hai thiết bị ký tự độc lập, `/dev/sbpipe0` và `/dev/sbpipe1`. Mỗi thiết bị chuyển dữ liệu theo thứ tự FIFO, có bộ đệm vòng riêng, một mutex và hai hàng đợi chờ. Mỗi lần đọc thành công lấy dữ liệu ra khỏi hàng đợi. Mỗi lần ghi tối đa 64 byte phải ghi trọn vẹn, kể cả khi dữ liệu đi qua biên mảng.
 
-## 1. Chuẩn bị máy ảo
+## Chạy lại trên QEMU ARM64
 
-Chạy trong máy ảo Ubuntu x86-64, Linux 7.0.x với ít nhất 2 CPU ảo. Lượt thử trong báo cáo dùng VMware, kernel `7.0.0-43-generic` và 2 CPU ảo. Bộ thử nạp và gỡ mô-đun kernel, bao gồm một phiên bản cố ý giữ khóa trong thời gian có giới hạn. Chỉ thực hiện trong máy ảo thử nghiệm.
+Báo cáo sử dụng QEMU `virt`, 4 CPU Cortex-A57, 2048 MiB RAM, Alpine Linux ARM64, kernel `6.18.68-0-virt`. Bốn tệp đầu vào trong [danh sách SHA-256](tests/source.sha256) trùng với [mã đã thử](https://github.com/khoanguyennvk/sbpipe-23020829/tree/86c1546). Trên máy chủ Windows có Python 3 và QEMU trong PATH, chạy `python vm/run.py --tcg-thread multi`. Có thể chỉ định `--qemu` và `--cache` để dùng đường dẫn riêng.
+
+Trên Ubuntu, kể cả Ubuntu chạy trong VMware, mở Terminal và chạy các lệnh sau. Nếu đã có thư mục dự án, bỏ qua bước clone.
+
+```bash
+sudo apt update
+sudo apt install -y git python3 qemu-system-arm
+git clone https://github.com/khoanguyennvk/sbpipe-23020829.git
+cd sbpipe-23020829
+sha256sum -c tests/source.sha256
+bash chay_ubuntu.sh
+echo $?
+```
+
+[Chương trình khởi động](vm/run.py) cần truy cập mạng lần đầu để tải các gói theo [danh sách cố định](vm/packages.sha256), trừ khi đã có đủ gói trong bộ nhớ đệm hoặc thư mục `offline`. QEMU dùng TCG đa luồng. Máy khách chạy từ RAM, không gắn ổ đĩa và không dùng mạng. [Tệp khởi động](vm/init) gọi `bash run_tests.sh` bằng quyền root trong máy khách. Hai lần biên dịch có thể mất vài phút. Không cần nạp mô-đun vào máy chủ.
+
+Khi máy khách tắt, kiểm tra mã thoát 0, dòng `ALL PASS` và thư mục mà chương trình in ở dòng `Logs`. Tệp `console.log` ghi cổng nối tiếp. Chương trình so sánh SHA-256 của từng nhật ký với giá trị máy khách gửi trước khi ghi ra đĩa. Xem [mô tả các ca thử](KIEM_THU.md). Để chạy thủ công trong máy khách, dùng `bash chay_ubuntu.sh shell`, chạy `bash run_tests.sh` rồi nhập `exit`.
+
+Lượt QEMU trong báo cáo đạt cả 16 ca. T12 chạy 60,002 giây với 4 luồng ghi và 4 luồng đọc, xử lý 1.389.518 bản ghi tương ứng 88.929.152 byte. Bộ thử không phát hiện mất, trùng hoặc sai nội dung. Cả hai bản đều biên dịch không có cảnh báo. T04 hết hạn ở bản cố ý giữ khóa và đạt ở bản chuẩn.
+
+## 1. Chuẩn bị nếu chạy trực tiếp trên Ubuntu trong VMware
+
+Chạy trong máy ảo Ubuntu x86-64, Linux 7.0.x với ít nhất 2 CPU ảo. Lượt thử Ubuntu trước đây dùng VMware, kernel `7.0.0-43-generic` và 2 CPU ảo. Bộ thử nạp và gỡ mô-đun kernel, bao gồm một phiên bản cố ý giữ khóa trong thời gian có giới hạn. Chỉ thực hiện trong máy ảo thử nghiệm.
 
 Đăng nhập bằng tài khoản thường có quyền `sudo`. Nếu đã có mã nguồn, chuyển đến thư mục chứa Makefile. Đường dẫn cần viết liền để Kbuild xử lý đúng.
 
@@ -26,9 +48,9 @@ sha256sum -c tests/source.sha256
 
 Lệnh cuối đối chiếu bốn tệp của bản có chú thích tiếng Việt với [danh sách SHA-256](tests/source.sha256). Kết quả mong đợi là bốn dòng `OK`.
 
-Lần kiểm thử ghi trong báo cáo dùng các tệp trùng với [phiên bản 4b5455f](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f). Mã SHA-256 của lần đó nằm trong [tests/4b5455f.sha256](tests/4b5455f.sha256). Việc dịch chú thích thay đổi mã SHA-256 của `sbpipe.c`, `tests/check.c` và `run_tests.sh`. Các lệnh thực thi và số dòng trong ba tệp này được giữ nguyên.
+Lần kiểm thử Ubuntu trước đây dùng các tệp trùng với [phiên bản 4b5455f](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f). Mã SHA-256 của lần đó nằm trong [tests/4b5455f.sha256](tests/4b5455f.sha256). Việc dịch chú thích thay đổi mã SHA-256 của `sbpipe.c`, `tests/check.c` và `run_tests.sh`. Các lệnh thực thi và số dòng trong ba tệp này được giữ nguyên.
 
-## 2. Chạy 16 ca kiểm thử
+## 2. Chạy 16 ca kiểm thử trực tiếp trên Ubuntu
 
 Từ thư mục gốc của kho, kiểm tra rằng mô-đun chưa được nạp rồi chạy một lệnh.
 
@@ -69,7 +91,7 @@ sudo rmmod sbpipe
 
 Hai tệp thiết bị có cùng major, minor lần lượt là 0 và 1. Dung lượng mặc định mỗi thiết bị là 4096 byte. Hai lần đọc trên thiết bị 0 lần lượt trả `AB` và `CDEF`. Thiết bị 1 rỗng và không còn đầu ghi nên trả EOF.
 
-## 4. Kết quả và cảnh báo biên dịch
+## 4. Kết quả và cảnh báo của lượt Ubuntu trước đây
 
 Trong lần chạy trên Ubuntu nêu trên, cả 16 ca đều đạt. Với 4 luồng ghi và 4 luồng đọc, T12 ghi nhận 18.716.408 bản ghi trong 60,035 giây, tổng cộng 1.197.850.112 byte. Bộ thử không phát hiện bản ghi bị mất, lặp hay sai nội dung. T15 không phát hiện Oops, BUG hoặc WARNING trong khoảng kiểm thử.
 
@@ -79,7 +101,7 @@ Kbuild vẫn báo khác trình biên dịch. Kernel dùng GCC 13.3.0 thuộc gó
 
 ## 5. Tạo báo cáo từ nhật ký
 
-Để xuất PDF, thay `run.XXXXXX` bằng tên thư mục của lần chạy đã đạt. Chạy với tài khoản thường trong thư mục gốc của kho.
+Thay `logs/run.XXXXXX` bằng đường dẫn đến thư mục đã chạy đạt. Với QEMU, đây là `logs/<ngày-giờ>` ghi ở dòng `Logs`. Chạy với tài khoản thường trong thư mục gốc của kho.
 
 ```bash
 sudo apt install -y python3-reportlab python3-pypdf fonts-crosextra-carlito fonts-dejavu-core

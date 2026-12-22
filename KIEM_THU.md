@@ -1,6 +1,6 @@
 # Đối chiếu yêu cầu và kết quả kiểm thử
 
-Chạy `bash chay_vmware.sh` trong máy ảo theo [README](README.md). Các ca chức năng dùng bộ đệm rỗng, dung lượng ban đầu 4096 byte, trừ khi có ghi chú riêng. Mỗi lần gọi [tests/check.c](tests/check.c) có giới hạn 15 giây, riêng T12 có giới hạn 150 giây. Một phép so sánh sai hoặc quá thời gian làm ca kiểm thử thất bại.
+Chạy `bash chay_ubuntu.sh` để khởi động QEMU ARM64 từ Ubuntu hoặc `bash chay_vmware.sh` để thử trực tiếp trong Ubuntu x86-64 theo [README](README.md). Cả hai đều gọi cùng một [script kiểm thử](run_tests.sh) trong máy đích. Các ca chức năng dùng bộ đệm rỗng, dung lượng ban đầu 4096 byte, trừ khi có ghi chú riêng. Mỗi lần gọi [tests/check.c](tests/check.c) có giới hạn 15 giây, riêng T12 có giới hạn 150 giây. Một phép so sánh sai hoặc quá thời gian làm ca kiểm thử thất bại.
 
 ## Các ca kiểm thử
 

@@ -29,3 +29,6 @@ __pycache__/
 .vscode/
 .idea/
 *~
+
+# Bộ nhớ đệm các gói dành cho máy khách QEMU
+/offline/

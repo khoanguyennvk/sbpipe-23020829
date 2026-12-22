@@ -1,0 +1,33 @@
+#!/bin/busybox sh
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+/bin/busybox mount -t devtmpfs devtmpfs /dev
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+exec </dev/console >/dev/console 2>&1
+/bin/busybox --install -s
+echo 3 >/proc/sys/kernel/printk
+echo '== Guest online =='
+uname -a
+cat /sys/devices/system/cpu/online
+cd /project
+if grep -qw sbpipe_shell /proc/cmdline; then
+    echo "Interactive mode. Run bash run_tests.sh and exit to export logs."
+    /bin/bash
+    result=$?
+else
+    echo "Building and testing. T12 takes at least 60 seconds."
+    SBPIPE_PROGRESS=1 /bin/bash run_tests.sh
+    result=$?
+fi
+for f in logs/run.*/run.log; do
+    if test -f "$f"; then cat "$f"; fi
+done
+for f in logs/run.*/*.log; do
+    test -f "$f" || continue
+    echo "==FILE $(basename "$f") $(sha256sum "$f" | cut -d' ' -f1)"
+    /bin/busybox base64 "$f"
+    echo '==END'
+done
+echo "==EXIT $result"
+sync
+/bin/busybox poweroff -f
