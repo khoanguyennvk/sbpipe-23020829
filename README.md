@@ -19,7 +19,7 @@ nproc
 sudo apt update
 sudo apt install -y git build-essential kmod "linux-headers-$(uname -r)"
 cd ~
-git clone https://github.com/khoanguyen348/sbpipe-23020829.git
+git clone https://github.com/khoanguyennvk/sbpipe-23020829.git
 cd sbpipe-23020829
 sha256sum -c tests/source.sha256
 ```
