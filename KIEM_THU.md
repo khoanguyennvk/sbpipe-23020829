@@ -34,3 +34,41 @@ Khóa trong bộ thử chỉ bảo vệ thao tác kiểm tra bảng bit. Các lu
 Trong [sbpipe.c](sbpipe.c), nhánh `SBPIPE_DEMO` chờ trên hàng đợi đọc khi vẫn giữ mutex mà bên ghi cần. Sau khoảng 1,5 giây, nhánh này trả lỗi hết thời gian để tránh chờ vô hạn. Bản chuẩn nhả mutex trước khi chờ rồi lấy lại khóa và kiểm tra điều kiện sau khi thức dậy.
 
 T04, T05, T07 và T08 kiểm tra các trường hợp chờ và đánh thức. T15 kiểm tra nhật ký kernel. Kết quả chạy trên một máy ảo chỉ phản ánh các lịch thực thi đã quan sát, nên cần đối chiếu thêm các đường đi của khóa trong mã nguồn.
+
+<a id="t04"></a>
+## Thực hành T04 trên QEMU
+
+Để chạy tự động và lưu nhật ký trên Ubuntu, dùng `bash chay_ubuntu.sh t04`. Nếu muốn quan sát từng bước khi trình bày, chạy `bash chay_ubuntu.sh shell` từ thư mục dự án trên Ubuntu. Chờ máy khách hiện dấu nhắc Bash. Tất cả lệnh bên dưới chạy **bên trong QEMU**, máy khách đã có quyền root. Kiểm tra thấy `aarch64` và 4 CPU trước khi nạp mô-đun. Nếu một lệnh biên dịch, nạp hoặc gỡ thất bại thì dừng để kiểm tra lỗi.
+
+### 1. Bản lỗi
+
+```bash
+cd /project
+uname -m
+uname -r
+nproc
+make clean && make -j2 DEMO=1
+insmod ./sbpipe.ko
+ls -l /dev/sbpipe0 /dev/sbpipe1
+./tests/check T04
+echo $?
+rmmod sbpipe
+```
+
+Kết quả dự kiến gồm `wait result=-1 errno=110 expected=1`, `FAIL T04 line 135` và mã thoát 1. Trong [sbpipe.c dòng 97–103](sbpipe.c#L97-L103), bên đọc đợi 1.500 ms khi còn giữ mutex. [Bên ghi](sbpipe.c#L137) phải lấy chính mutex đó mới đưa được Z vào FIFO. Hết thời gian chờ, bên đọc trả lỗi `ETIMEDOUT`. Dòng `FAIL` có thể in `errno=0` của luồng kiểm tra. Giá trị 110 của bên đọc được [lưu riêng](tests/check.c#L106-L107).
+
+### 2. Bản đã sửa
+
+```bash
+make clean && make -j2 DEMO=0
+insmod ./sbpipe.ko
+./tests/check T04
+echo $?
+rmmod sbpipe
+dmesg | grep sbpipe
+exit
+```
+
+Kết quả dự kiến gồm `wait result=1 errno=0 expected=1`, `PASS T04` và mã thoát 0. [Bên đọc nhả mutex trước khi chờ](sbpipe.c#L105-L108), lấy lại khóa và [kiểm tra điều kiện](sbpipe.c#L85-L89) sau khi thức. Bên ghi nhả mutex và đánh thức bên đọc ở [dòng 160–161](sbpipe.c#L158-L161). [T04 kiểm tra cả số byte và giá trị Z](tests/check.c#L138-L147).
+
+Gõ `echo $?` ngay sau từng lần gọi T04. Khi chạy thủ công, bạn tự đối chiếu hai kết quả. Dòng `PASS T16` do script tự động in ra. Lệnh `exit` tắt máy khách và xóa dữ liệu trong RAM. Chế độ shell không tự lưu nhật ký về Ubuntu.

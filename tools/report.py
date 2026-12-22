@@ -39,6 +39,8 @@ else:
     raw={n:(src/n).read_bytes() for n in files}
     copied=(src/'copied-from-chat.txt').exists()
 log=raw['run.log'].decode()
+if '=== T04 DEMO=1 ===' in log.splitlines():
+    sys.exit('Đây là nhật ký so sánh T04. Chạy bash chay_ubuntu.sh để thu đủ 16 ca cho báo cáo.')
 if '=== production module ===' not in log or 'ALL PASS' not in log.splitlines():
     sys.exit('Bộ thử chưa hoàn thành thành công. Xem run.log để tìm bước dừng.')
 control,prod=log.split('=== production module ===')
@@ -164,7 +166,7 @@ def code(lines):
     for l in lines:
         if fm.stringWidth(l,'code',12)>D-16:print("LONG CODE",l)
         draw(M+9,y-1,l,'code',12,paper);y-=16
-    y-=19
+    y-=16 if page==10 else 19
 def note(t,s):
     global y
     ls=split(s,D-26)
@@ -182,10 +184,13 @@ def table(widths,rows,compact=False):
         for j,(w,s) in enumerate(zip(widths,row)):
             f='b' if i==0 or j==0 else 'r'
             col=paper if not i else teal if j==0 or s=='Đạt' else ink
+            if s=='Không đạt':
+                f='b'
+                col=gold
             if s.startswith('~'):s=s[1:];f='code'
             data.append((split(s,w-14,f),f,col))
         h=max(len(ls) for ls,_,_ in data)*leading+(7 if compact else 10)
-        rect(M,y+10-h,D,h,navy if not i else pale if i%2 else paper)
+        rect(M,y+10-h,D,h,navy if not i else '#FFF1E6' if 'Không đạt' in row else pale if i%2 else paper)
         x=M
         for w,(ls,f,col) in zip(widths,data):
             for k,l in enumerate(ls):draw(x+7,y-4-k*leading,l,f,12,col)
@@ -280,7 +285,7 @@ section('3.1. Vì sao dùng mutex')
 para('Sao chép giữa kernel và ứng dụng có thể gây lỗi trang và làm luồng ngủ. Driver dùng mutex cho vùng sao chép và không giữ spinlock khi ngủ. Điều kiện chờ dùng READ_ONCE để đọc count và writers ngoài khóa. Mọi cập nhật bằng WRITE_ONCE vẫn nằm dưới mutex. Sau khi thức, luồng phải lấy lại khóa vì luồng khác có thể đã dùng hết dữ liệu hoặc chỗ trống [4].')
 section('3.2. Trình tự chờ trong sbpipe.c')
 para('Luồng đọc lấy mutex ở dòng 85. Nếu FIFO rỗng và hết đầu ghi, read trả 0. Nếu còn đầu ghi và tệp ở chế độ chặn, luồng nhả khóa tại dòng 105 rồi chờ trên rd ở dòng 106 đến khi có dữ liệu hoặc writers bằng 0. Luồng thức dậy quay lại dòng 85 và kiểm tra lại ở dòng 87 và 89. Đọc xong, nó cập nhật head và count, nhả khóa ở dòng 121 rồi đánh thức bên ghi ở dòng 122.')
-para('Luồng ghi lấy mutex ở dòng 137 và xét số ô trống ở dòng 139. Nếu chưa đủ, nó nhả khóa ở dòng 141. Ở chế độ chặn, luồng chờ trên wr tại dòng 144 và 145 đến khi có ít nhất need ô trống. Khi thức, luồng lấy lại khóa ở dòng 137 và xét lại dòng 139. Ghi xong, nó cập nhật tail và count, nhả khóa ở dòng 159 rồi đánh thức bên đọc ở dòng 160.')
+para('Luồng ghi lấy mutex ở dòng 137 và xét số ô trống ở dòng 139. Nếu chưa đủ, nó nhả khóa ở dòng 141. Ở chế độ chặn, luồng chờ trên wr tại dòng 144 và 145 đến khi có ít nhất need ô trống. Khi thức, luồng lấy lại khóa ở dòng 137 và xét lại dòng 139. Ghi xong, nó cập nhật tail và count, nhả khóa ở dòng 160 rồi đánh thức bên đọc ở dòng 161.')
 para('Mở tệp với O_WRONLY hoặc O_RDWR làm tăng writers. Lệnh dup chỉ thêm một fd cho cùng đối tượng tệp. Khi tham chiếu cuối cùng được giải phóng, release giảm writers, nhả khóa và đánh thức bên đọc tại các dòng 62–64 để kiểm tra EOF.')
 
 head('ĐỒNG THỜI','3.3. Xử lý các trường hợp biên')
@@ -318,7 +323,7 @@ table([48,107,184,161],[['Mã','Yêu cầu','Chuẩn bị và thao tác','Tiêu 
 ['T13','A3, R4. Dung lượng','Sau khi gỡ, thử 63 rồi 97. Ghi 200, đọc 70, ghi 64, đọc phần còn lại.','Từ chối 63. Với 97, lần đầu ghi 97 và lần cuối đọc đúng 91 byte.'],
 ['T14','A2, R11. Gỡ mô-đun','Giữ fd 9, gọi rmmod. Đóng fd rồi gỡ lại. Kiểm tra node, lớp, mô-đun và major.','Bị từ chối khi mở. Sau đóng, gỡ thành công, không còn tài nguyên đã đăng ký.'],
 ['T15','C2, C3. Nhật ký kernel','Đánh dấu trước thử, đọc toàn bộ dmesg sau gỡ. Quét từ dấu mốc đến cuối.','Dấu mốc còn nguyên. Không có Oops, BUG, WARNING hoặc lỗi khóa đã liệt kê.'],
-['T16','C2. Phát hiện lỗi','Biên dịch DEMO=1, chạy T04 rồi gỡ. Biên dịch bản chuẩn và thử lại.','Bản lỗi phải trượt với errno 110. Bản chuẩn phải đọc đúng Z.']],True)
+['T16','C2. Phát hiện lỗi','Biên dịch DEMO=1, chạy T04 rồi gỡ. Biên dịch bản chuẩn và thử lại.','T04 thoát với mã 1, read báo errno 110. Bản chuẩn đọc đúng Z.']],True)
 para('Trong T09, ghi 4092 rồi đọc 4088 byte để đặt tail và head gần cuối vòng. Lệnh ghi vượt trang chỉ có 4 byte hợp lệ. Sau khi thử lỗi ghi, bộ thử ghi đúng 12 byte rồi thử đọc qua ranh giới trang với 8 byte hợp lệ. Lần đọc cuối phải trả đủ 4 byte cũ và 12 byte vừa ghi.','r',gray)
 
 head('THIẾT KẾ KIỂM THỬ','4.2. Đối chiếu yêu cầu và phép thử')
@@ -348,34 +353,46 @@ para('Mỗi luồng ghi có một bảng bit để đánh dấu các số thứ 
 note('Giới hạn suy luận','Khóa trong bộ thử chỉ bảo vệ bảng bit. Các luồng vẫn gọi read và write đồng thời. T11 kiểm tra thứ tự của từng bên ghi. T12 kiểm tra toàn vẹn và số lần xuất hiện.')
 
 head('THỰC NGHIỆM','5. Kết quả kiểm thử')
-para(f'Trên Linux {kernel} với {cpus} CPU ảo, bản chuẩn đạt 15 ca. T16 đạt khi phát hiện đúng lỗi cố ý. Cột kết quả trích nguyên dòng từ run.log ở phụ lục A. PASS nghĩa là đạt.')
-table([44,86,370],[['Mã','Kết quả','Điều kiện đã kiểm chứng']]+[[f'T{i:02}','~'+next(s for s in log.splitlines() if s==f'PASS T{i:02}'),v] for i,v in enumerate([
-f'Major {major}, hai minor 0 và 1. ESPIPE và dữ liệu riêng đúng.',
-'FIFO qua biên, đọc ngắn 9 byte và không còn dữ liệu thừa.',
-'Bản sao fd còn giữ đầu ghi. Sau khi đọc cạn, kết quả là EOF.',
-'Bản chuẩn nhận Z, kết quả đọc bằng 1.',
-'Đóng đầu ghi cuối làm luồng đang ngủ trả 0.',
-'Ghi 64 bị từ chối khi trống 63. Ghi 65 nhận 63 byte.',
-'Bên ghi chỉ hoàn tất sau khi giải phóng đủ 64 ô.',
-'Hai lần chờ bị ngắt với errno 4, tức EINTR.',
-'Bốn lần EFAULT, dữ liệu sau lỗi vẫn khớp 16 byte.',
-'Hai lần chờ poll đều trả 1 và đúng mặt nạ yêu cầu.',
-'Hai tiến trình ghi 4000 khối 17 byte theo đúng thứ tự riêng.',
-f'{number(frames)} khối 64 byte, không mất, lặp hay sai nội dung.',
-'Từ chối capacity=63. Vòng 97 byte vẫn hoạt động đúng.',
-'Lần gỡ khi còn fd thất bại. Đóng fd rồi gỡ và kiểm tra sạch.',
-'Có dấu mốc, không thấy lỗi kernel trong khoảng thử.',
-'T04 thất bại đúng lỗi hết thời gian trên bản giữ khóa.'],1)],True)
+# Mỗi kết quả phải trỏ tới đúng dòng trong run.log, kể cả lần thử trên bản lỗi.
+lines=log.splitlines()
+def row(t,obs,before=0,failed=False):
+    status=('FAIL ' if failed else 'PASS ')+t
+    hits=[i for i,v in enumerate(lines,1) if v==status or (failed and v.startswith(status+' '))]
+    assert len(hits)==1
+    end=hits[0]
+    return [t,'Không đạt' if failed else 'Đạt', f'{end-before}–{end}' if before else str(end),'~'+status,obs]
+results=[
+    row('T04','Bản lỗi (DEMO=1) trả −1, errno 110.',1,True),
+    row('T16','Phát hiện lỗi giữ mutex khi chờ.',2),
+    row('T01',f'Major {major}, hai minor độc lập, ESPIPE.',1),
+    row('T02','Đọc qua biên vòng, lần cuối đủ 9 byte.'),
+    row('T03','Đọc hết dữ liệu rồi nhận EOF.'),
+    row('T04','Bản chuẩn (DEMO=0) đọc đúng 1 byte Z.',1),
+    row('T05','Đóng đầu ghi cuối, read trả 0.',1),
+    row('T06','Còn 63 ô, ghi 64 báo EAGAIN, ghi 65 trả 63.'),
+    row('T07','Giải phóng đủ 64 ô thì ghi đủ 64 byte.',1),
+    row('T08','Hai lần bị ngắt, errno 4 (EINTR).',2),
+    row('T09','Bốn lần EFAULT, đọc lại đúng 16 byte.'),
+    row('T10','Hai lần poll trả 1, mặt nạ sự kiện đúng.',2),
+    row('T11','4.000 khối 17 byte đúng thứ tự riêng.',1),
+    row('T12',f'{number(frames)} khối, không mất, lặp hay sai.',6),
+    row('T14','Từ chối gỡ khi mở, gỡ được sau khi đóng.',1),
+    row('T13','Từ chối 63 byte, chấp nhận 97 byte.',1),
+    row('T15','Không có Oops, BUG hay WARNING.')]
+assert [v[3][1:] for v in results]==[v[:8] for v in lines if re.match(r'^(?:PASS|FAIL) T[0-9]{2}\b',v)]
+para('Bản chuẩn đạt 15 ca. T16 kiểm tra khả năng phát hiện lỗi bằng cách chạy T04 trên bản lỗi trước. Vì vậy, 16 mã kiểm thử có 17 dòng kết quả. Cột “Dòng” ghi vị trí trong tệp run.log gốc ở phụ lục A.')
+table([40,75,59,80,246],[['Ca','Kết quả','Dòng','Trích log','Ghi nhận']]+results,True)
 section('5.1. Số liệu của từng luồng trong T12')
 table([78,135,141,146],[['Chỉ số','Khối đã ghi','Số thứ tự riêng biệt','Khối đã đọc']]+[[i,number(w),number(u),number(r)] for i,w,u,_,r in stats],True)
-para('Chỉ số cùng hàng chỉ hai luồng khác nhau. Mỗi luồng đọc có thể nhận dữ liệu của bất kỳ luồng ghi nào. Chỉ tổng số khối đọc và ghi cần bằng nhau.','r',gray)
+para('Bốn luồng đọc dùng chung FIFO. Tổng số khối đã đọc bằng tổng số khối đã ghi.','r',gray)
 code([next(l for l in prod.splitlines() if l.startswith('4W+4R')), next(l for l in prod.splitlines() if l.startswith('missing='))])
 
 head('THỰC NGHIỆM','5.2. Nhật ký hệ thống và biên dịch')
 section('Phạm vi kiểm tra của T15')
-para('Bộ thử ghi dấu mốc trước khi nạp bản cố ý gây lỗi và lấy dmesg sau khi gỡ bản chuẩn. Đoạn trích ghi lại mốc bắt đầu, lần nạp cho T01, lần nạp với vòng 97 byte và lần gỡ cuối cùng.')
-code([stage[0], events[2], events[-2],events[-1]])
-para('Nhật ký ghi bốn lần nạp thành công và bốn lần gỡ. T15 không phát hiện Oops, BUG hay WARNING. Phụ lục B giữ cả các thông báo khởi động trước dấu mốc.' if len(events)==8 else 'T15 không phát hiện Oops, BUG hay WARNING trong khoảng thử. Toàn bộ dmesg nằm ở phụ lục B.')
+kernel_lines=raw['dmesg.log'].splitlines()
+para(f'T15 quét dmesg.log từ dòng {len(kernel_lines)-len(stage)+1} đến dòng {len(kernel_lines)}, bắt đầu tại dấu mốc của bộ thử. Trích đoạn dưới đây gồm lần nạp và gỡ bản lỗi, lần nạp bản chuẩn, lần nạp với dung lượng 97 byte và lần gỡ cuối.')
+code([stage[0],events[0],events[1],events[2],events[-2],events[-1]])
+para('Nhật ký ghi bốn lần nạp thành công và bốn lần gỡ. T15 không phát hiện Oops, BUG hay WARNING. Nhật ký kernel xác nhận các lần nạp và gỡ. Kết quả read của T04 nằm trong run.log và control.log.' if len(events)==8 else 'T15 không phát hiện Oops, BUG hay WARNING trong khoảng thử. Toàn bộ dmesg nằm ở phụ lục B.')
 if 'loading out-of-tree module taints kernel' in '\n'.join(stage) and 'module verification failed' in '\n'.join(stage):
     para('Ở lần nạp đầu, kernel ghi nhận mô-đun được biên dịch ngoài cây nguồn và không xác minh được chữ ký do thiếu chữ ký hoặc khóa. Kernel vẫn cho nạp và đánh dấu trạng thái tainted. Hai thông báo này được giữ trong phụ lục B. T15 kiểm tra riêng các mẫu lỗi nêu trong đề và lỗi khóa.')
 section('Hai thao tác bị từ chối theo dự kiến')
@@ -402,17 +419,21 @@ else:
     note('Đối chiếu dữ liệu',f'Các mã SHA-256 trong run.log khớp với sbpipe.c, Makefile, tests/check.c và run_tests.sh tại commit {revision[:7]}. Bản PDF đính kèm nguyên tệp run.log, dmesg.log, control.log và during.log.')
 
 head('PHÂN TÍCH VÀ NGUỒN','6. Lỗi giữ mutex trong lúc chờ')
-section('Hiện tượng và cách tái hiện')
-para('Với DEMO=1, T04 đợi bên đọc ngủ rồi gọi write để gửi byte Z. Sau khoảng 1,5 giây, read hết hạn. Hai dòng đầu là kết quả của T04 trên bản lỗi. T16 xác nhận đã phát hiện lỗi. Hai dòng cuối thuộc lần chạy T04 trên bản chuẩn.')
-code(raw['control.log'].decode().splitlines()+['PASS T16',next(l for l in prod.splitlines() if 'wait result=1 ' in l),'PASS T04'])
-section('Khoanh vùng nguyên nhân')
-para('Tại tests/check.c dòng 135, j->result khác 1. Biến này nhận giá trị trả về của read ở dòng 106. errno 110 là lỗi hết hạn của luồng đọc. errno 0 ở dòng FAIL thuộc luồng kiểm tra. Ở dòng 97 đến 103 của sbpipe.c, nhánh SBPIPE_DEMO chờ trên rd trước khi nhả mutex. Luồng ghi cần chính mutex đó ở dòng 137 để tăng count. Nếu không giới hạn thời gian, hai bên sẽ chờ nhau.')
-section('Cách sửa và thử lại')
-para('Bản chuẩn nhả mutex tại dòng 105 rồi gọi wait_event_interruptible tại dòng 106. Khi thức dậy, vòng lặp lấy khóa và kiểm tra lại. T16 chỉ đạt khi T04 phát hiện đúng lỗi trên bản thử. T04 ở bản chuẩn phải thành công độc lập.')
+section('T04 phát hiện lỗi trên bản DEMO=1')
+para('Khi FIFO rỗng và đầu ghi còn mở, T04 đợi luồng đọc ngủ rồi ghi byte Z. Lẽ ra read trả 1. Trên bản cố ý giữ mutex, read hết hạn sau khoảng 1,5 giây. Tệp control.log ghi nhận lỗi này.')
+code(raw['control.log'].decode().splitlines())
+section('Cách xác định nguyên nhân')
+para('Ở tests/check.c, dòng 135 kiểm tra j->result. Luồng đọc lưu −1 và errno 110 (ETIMEDOUT) ở dòng 106–107. Giá trị errno 0 trên dòng FAIL thuộc luồng kiểm tra.')
+para('Trong sbpipe.c, bên đọc giữ mutex từ dòng 85, chờ trên rd ở dòng 99–100 rồi mới nhả khóa ở dòng 101. Bên ghi cần khóa đó ở dòng 137 để ghi Z. Hai bên chờ nhau cho đến khi read hết hạn.')
+section('Sửa thứ tự nhả khóa và kiểm tra lại')
+para('Bản DEMO=0 nhả mutex trước khi chờ ở dòng 105–106. Luồng ghi có thể cập nhật count, nhả khóa rồi đánh thức bên đọc. Khi thức, luồng đọc lấy lại khóa ở dòng 85 và kiểm tra lại điều kiện ở dòng 87–89.')
+code(['mutex_unlock(&dev->lock);','ret = wait_event_interruptible(dev->rd, readable(dev));'])
+para('T16 chỉ đạt khi T04 trên bản lỗi thoát với mã 1 và báo đúng lỗi hết hạn (run_tests.sh, dòng 80). Trên bản chuẩn, T04 kiểm tra cả số byte và giá trị Z (tests/check.c, dòng 145–146).')
+code(lines[lines.index('PASS T04')-1:lines.index('PASS T04')+1])
 if b'BUG: soft lockup' in raw['dmesg.log']:
     note('Giới hạn của lần thử','Có thông báo BUG: soft lockup trong lúc khởi động, trước khi nạp driver và trước mốc SBPIPE_BEGIN. T15 chỉ xét khoảng kiểm thử. Xem toàn văn ở phụ lục B. Nên đối chiếu thêm trên máy chạy nhiều CPU vật lý.')
 else:
-    note('Giới hạn của lần thử','T04 phát hiện lỗi giữ mutex trong nhánh thử nghiệm. Một lần chạy chưa đủ để loại trừ mọi tranh chấp dữ liệu trên các lịch thực thi khác.')
+    para('ALL PASS bao gồm T16 và 15 ca trên bản chuẩn. Kết quả chỉ áp dụng cho lần chạy này.','r',gray,gap=4)
 section('7. Tài liệu tham khảo')
 for ref in [
 '[1] UET. Bài tập lớn cuối học phần Lập trình điều khiển thiết bị, học kỳ I năm học 2026–2027, trang 1–3.',

@@ -11,8 +11,11 @@ uname -a
 cat /sys/devices/system/cpu/online
 cd /project
 if grep -qw sbpipe_shell /proc/cmdline; then
-    echo "Interactive mode. Run bash run_tests.sh and exit to export logs."
+    echo "Interactive mode. Type exit to power off. Use automatic mode to save logs."
     /bin/bash
+    result=$?
+elif grep -qw sbpipe_t04 /proc/cmdline; then
+    /bin/bash tests/t04.sh
     result=$?
 else
     echo "Building and testing. T12 takes at least 60 seconds."

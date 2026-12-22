@@ -4,8 +4,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 mode=${1:-test}
 case "$mode" in
-    test|shell|prepare) ;;
-    *) echo 'Cách dùng: bash chay_ubuntu.sh [prepare|shell|test]' >&2; exit 2 ;;
+    test|shell|prepare|t04) ;;
+    *) echo 'Cách dùng: bash chay_ubuntu.sh [prepare|shell|test|t04]' >&2; exit 2 ;;
 esac
 command -v python3 >/dev/null || { echo 'Cần cài python3 trên Ubuntu.' >&2; exit 2; }
 if [[ $mode != prepare ]]; then
@@ -24,6 +24,7 @@ fi
 case "$mode" in
     prepare) args+=(--prepare) ;;
     shell) args+=(--shell) ;;
+    t04) args+=(--t04) ;;
 esac
 python3 -u vm/run.py "${args[@]}"
 if [[ $mode == prepare ]]; then echo 'Đã chuẩn bị máy khách ARM64.'; fi

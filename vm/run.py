@@ -118,7 +118,7 @@ def build(folder):
     stamp.write_text(key)
 
 
-def save_logs(folder, serial):
+def save_logs(folder, serial, t04=False):
     for name, digest, encoded in re.findall(
             rb'^==FILE ([a-z]+\.log) ([0-9a-f]{64})\r?\n(.*?)^==END\r?$',
             serial, flags=re.M|re.S):
@@ -131,6 +131,13 @@ def save_logs(folder, serial):
     if not ok or b'==EXIT 0' not in serial:
         return 1
     log=(folder/'run.log').read_bytes().splitlines()
+    if t04:
+        control=(folder/'control.log').read_bytes().splitlines()
+        return int(not (
+            b'wait result=-1 errno=110 expected=1' in control and
+            any(line.startswith(b'FAIL T04 line ') for line in control) and
+            b'PASS T16' in log and b'wait result=1 errno=0 expected=1' in log and
+            b'PASS T04' in log and log[-1:]==[b'T04 COMPARISON PASS']))
     return int(b'ALL PASS' not in log or any(
         b'PASS T%02d'%i not in log for i in range(1,17)))
 
@@ -139,8 +146,11 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--cache',type=Path,default=Path.home()/'.cache'/'sbpipe-arm64')
     p.add_argument('--qemu',default='qemu-system-aarch64')
-    p.add_argument('--prepare',action='store_true')
-    p.add_argument('--shell',action='store_true')
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--prepare',action='store_true')
+    mode.add_argument('--shell',action='store_true')
+    mode.add_argument('--t04',action='store_true',
+                      help='Chỉ so sánh T04 trên bản lỗi và bản đã sửa')
     p.add_argument('--tcg-thread', choices=('single', 'multi'), default='single',
                    help='Use multi on a Linux host to give each virtual CPU its own thread')
     p.add_argument('--timeout', type=int, default=None,
@@ -148,6 +158,8 @@ def main():
     p.add_argument('--report', action='store_true',
                    help='Regenerate the PDF after all tests have passed')
     args=p.parse_args()
+    if args.report and (args.t04 or args.shell or args.prepare):
+        p.error('--report cần kết quả đầy đủ của 16 ca kiểm thử.')
     folder=args.cache.resolve()
     folder.mkdir(parents=True,exist_ok=True)
     build(folder)
@@ -165,7 +177,7 @@ def main():
         with initrd.open('ab') as f:
             a=Archive(f)
             a.add("init",0o100755,(VM/'init').read_bytes().replace(b'\r\n',b'\n'))
-            for name in SOURCES:
+            for name in SOURCES + (['tests/t04.sh'] if args.t04 else []):
                 a.add('project/'+name,0o100755 if name.endswith('.sh') else 0o100644,
                       (ROOT/name).read_bytes().replace(b'\r\n',b'\n'))
             a.end()
@@ -174,7 +186,7 @@ def main():
              '-display','none','-monitor','none','-nic','none','-no-reboot',
              '-serial','stdio','-kernel',str(folder/'Image'),'-initrd',str(initrd),
              '-append','console=ttyAMA0 rdinit=/init panic=1 loglevel=7 nokaslr'+
-             (' sbpipe_shell' if args.shell else '')]
+             (' sbpipe_shell' if args.shell else ' sbpipe_t04' if args.t04 else '')]
         (output/'platform.txt').write_text(
             'host='+sys.platform+'\ntcg='+args.tcg_thread+'\n', encoding='ascii')
         if args.shell:
@@ -189,7 +201,7 @@ def main():
                 return 124
         raw=(output/'console.log').read_bytes()
         print(raw.split(b'==FILE ')[0].decode(errors='replace'))
-        status=save_logs(output,raw) or proc.returncode
+        status=save_logs(output,raw,args.t04) or proc.returncode
         if not status and args.report:
             return subprocess.call([sys.executable, str(ROOT/'tools'/'report.py'), str(output)])
         return status
