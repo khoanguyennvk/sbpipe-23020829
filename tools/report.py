@@ -1,5 +1,5 @@
-"""Render an evidence-based Vietnamese report. Run from the project directory."""
-import sys, io, re, hashlib
+"""Tạo báo cáo tiếng Việt từ nhật ký kiểm thử. Chạy tại thư mục gốc của dự án."""
+import sys, io, re, hashlib, tarfile
 from pathlib import Path
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
@@ -9,16 +9,35 @@ from reportlab.pdfbase.ttfonts import TTFont
 from pypdf import PdfReader, PdfWriter
 
 root=Path(__file__).resolve().parents[1]
+repo_url='https://github.com/khoanguyennvk/sbpipe-23020829'
 if not __debug__:
     sys.exit('Chạy Python ở chế độ thông thường để kiểm tra bằng chứng.')
 out=root/'output/pdf'
 out.mkdir(exist_ok=True,parents=True)
 files=['run.log','dmesg.log','control.log','during.log']
 src=Path(sys.argv[1]) if len(sys.argv)>1 else root/'evidence'
-if not all((src/n).is_file() for n in files):
-    sys.exit('Chọn thư mục logs/run.* có đủ run.log, control.log, during.log và dmesg.log.')
-raw={n:(src/n).read_bytes() for n in files}
-copied=(src/'copied-from-chat.txt').exists()
+if src.is_file():
+    # Đọc trực tiếp bốn tệp trong gói của chay_vmware.sh, không giải nén ra đĩa.
+    raw={}
+    copied=False
+    with tarfile.open(src,'r:gz') as archive:
+        for member in archive:
+            n=member.name.removeprefix('./')
+            if member.isdir() and n in ('.',''):
+                continue
+            if n=='copied-from-chat.txt':
+                copied=True
+                continue
+            if not member.isfile() or n not in files or n in raw or member.size>32*1024*1024:
+                sys.exit('Gói log không đúng định dạng của chay_vmware.sh.')
+            raw[n]=archive.extractfile(member).read()
+    if set(raw)!=set(files):
+        sys.exit('Gói log thiếu tệp.')
+else:
+    if not all((src/n).is_file() for n in files):
+        sys.exit('Chọn thư mục logs/run.* hoặc tệp sbpipe-run.*.tar.gz có đủ bốn nhật ký.')
+    raw={n:(src/n).read_bytes() for n in files}
+    copied=(src/'copied-from-chat.txt').exists()
 log=raw['run.log'].decode()
 if '=== production module ===' not in log or 'ALL PASS' not in log.splitlines():
     sys.exit('Bộ thử chưa hoàn thành thành công. Xem run.log để tìm bước dừng.')
@@ -29,9 +48,21 @@ assert all(prod.splitlines().count(f'PASS T{i:02}')==1 for i in range(1,16))
 assert 'wait result=-1 errno=110 expected=1' in control
 assert raw['control.log'].decode().strip() in control
 assert 'wait result=1 errno=0 expected=1\nPASS T04' in prod
-for n in ['sbpipe.c','Makefile','tests/check.c','run_tests.sh']:
-    digest=hashlib.sha256((root/n).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
-    assert digest+'  '+n in log.splitlines(),n
+def manifest(name):
+    rows=(root/'tests'/name).read_text('ascii').splitlines()
+    return {n:digest for digest,n in (s.split('  ',1) for s in rows)}
+paths=['sbpipe.c','Makefile','tests/check.c','run_tests.sh']
+recorded=dict((n,digest) for digest,n in re.findall(r'^([0-9a-f]{64})  (.+)$',log,re.M))
+current={n:hashlib.sha256((root/n).read_bytes().replace(b'\r\n',b'\n')).hexdigest() for n in paths}
+if set(recorded)!=set(paths):
+    sys.exit('Thiếu mã SHA-256 của các tệp đã dùng để chạy thử.')
+if recorded==manifest('4b5455f.sha256'):
+    revision='4b5455f0b3ff6633f3606d6c0f6ec1c19f3262ba'
+elif recorded==current==manifest('source.sha256'):
+    revision='86c1546f97697dbf008651c1e5f0ae4534ba11be'
+else:
+    sys.exit('Bốn mã SHA-256 trong log không cùng khớp một bản nguồn đã xác định.')
+source_url=repo_url+'/tree/'+revision
 kernel,arch,cpus=re.search(r'kernel=(\S+) arch=(\S+) cpus=(\d+)',log).groups()
 native=arch=='x86_64' and kernel.startswith('7.0.') and int(cpus)>=2
 if not native and (arch!='aarch64' or cpus!='4'):
@@ -170,13 +201,21 @@ draw(M+14,y-33,'Mã sinh viên  23020829          Lớp  K68CE1','r',12,paper)
 draw(W-M-14,y-15,'VMware' if native else 'QEMU','b',14,paper,'right')
 draw(W-M-14,y-33,cpus+' CPU  /  '+platform_tag,'r',12,paper,'right')
 y-=72
-para('Mục tiêu của sbpipe là chuyển dữ liệu giữa nhiều tiến trình theo thứ tự vào trước, ra trước (FIFO). Sau một lần đọc thành công, các byte đã trả về phải biến mất khỏi hàng đợi. Hai thiết bị hoạt động độc lập.')
+draw(M,y,'Kho mã nguồn','b',12,navy)
+draw(M+90,y,repo_url,'b',12,teal)
+c.linkURL(repo_url,(M+90,y-3,M+90+fm.stringWidth(repo_url,'b',12),y+12),relative=0)
+y-=20
+draw(M,y,'Mã đã thử','b',12,navy)
+draw(M+90,y,'Git '+revision[:7]+'   /   Bốn mã SHA-256 khớp với nhật ký kiểm thử.','r',12,teal)
+c.linkURL(source_url,(M+90,y-3,M+D,y+12),relative=0)
+y-=26
+para('Trình điều khiển sbpipe cho phép nhiều tiến trình đọc và ghi trên hai thiết bị ký tự độc lập. Mỗi thiết bị lưu dữ liệu theo thứ tự vào trước, ra trước (FIFO). Các byte đã đọc thành công được loại khỏi hàng đợi.')
 note('Kết quả chính',f'Trong {seconds.replace(".",",")} giây, 4 luồng ghi đã gửi {number(frames)} bản ghi. Bốn luồng đọc nhận đủ {number(total)} byte. Bộ kiểm tra không phát hiện bản ghi mất, lặp hay sai nội dung trong lần chạy này.')
 section('1. Nền tảng và cách chạy')
 machine=f'Ubuntu trong VMware, {cpus} CPU ảo.' if native else f'QEMU virt, Cortex-A57, {cpus} CPU ảo, RAM 2048 MiB.'
 table([130,365],[['Thành phần','Cấu hình'],['Máy khách',machine],['Kernel',f'Linux {kernel}, kiến trúc {arch}.'],['Công cụ','GCC, GNU Make, Kbuild, Bash, C và POSIX Threads.'],['Mã nền','step12.c của simplebuf với hai minor. Bản đối chiếu nằm tại reference/step12.c trong kho Git.']])
 if native:
-    para('Trong thư mục dự án, bốn dòng đầu kiểm tra cấu hình và cách nạp thủ công. Gỡ mô-đun trước khi dùng dòng cuối để biên dịch và kiểm thử cả hai phiên bản.')
+    para('Trên Ubuntu, Kbuild dùng bộ header của kernel đang chạy [6]. Ba dòng đầu kiểm tra cấu hình, biên dịch và nạp thử mô-đun. Sau khi gỡ mô-đun, lệnh cuối biên dịch và kiểm thử cả hai phiên bản.')
     matched='x86_64-linux-gnu-gcc-13 -std=gnu11' in prod
     code(['uname -r && uname -m && nproc','make -j2 && sudo insmod ./sbpipe.ko','ls -l /dev/sbpipe[01]','sudo rmmod sbpipe','bash chay_vmware.sh'+(' --khop-gcc' if matched else '')])
 else:
@@ -184,7 +223,7 @@ else:
     code(['uname -r && uname -m && nproc','make -j2 && insmod ./sbpipe.ko','ls -l /dev/sbpipe[01]','rmmod sbpipe','bash run_tests.sh'])
 meta = (src/'platform.txt').read_text('ascii').splitlines() if (src/'platform.txt').is_file() else []
 if native:
-    para('Kbuild dùng bộ header của kernel đang chạy [6]. Mục 5.2 trình bày kết quả biên dịch và nhật ký kernel.'+(' Bản đối chiếu dùng nhật ký đã sao chép. Xem nguồn dữ liệu ở trang 9.' if copied else ''))
+    para('Script trả mã 0 khi bộ thử đạt. Mục 5.2 đối chiếu riêng cảnh báo lúc biên dịch và nhật ký kernel.'+(' Nguồn của bản sao nhật ký được nêu ở trang 9.' if copied else ''))
     if matched:
         para('Tùy chọn --khop-gcc đối chiếu phiên bản trình biên dịch với CONFIG_CC_VERSION_TEXT. Nếu cần, script giải nén gói GCC của Ubuntu vào thư mục riêng rồi truyền đường dẫn cho Make. Dòng gcc --version đầu nhật ký mô tả GCC mặc định của hệ thống.')
 elif 'host=linux' in meta and 'tcg=multi' in meta:
@@ -193,7 +232,7 @@ else:
     para('Máy khách QEMU ARM64 dùng bốn CPU ảo. Các lệnh trên chạy trong máy khách. Bộ kiểm thử lưu kết quả và nhật ký kernel để đối chiếu với từng yêu cầu.')
 
 head('THIẾT KẾ','2. Hai thiết bị và bộ đệm vòng')
-para('Mỗi minor có một cấu trúc sbpipe_dev. Cùng một bảng file_operations phục vụ cả hai thiết bị. Khi mở, container_of tìm cấu trúc bao quanh inode->i_cdev. Các lần đọc, ghi và đóng lấy đúng thiết bị từ file->private_data [2, 3].')
+para('Mỗi số minor ứng với một cấu trúc sbpipe_dev. Hai thiết bị dùng chung bảng file_operations. Khi mở tệp, container_of xác định cấu trúc chứa inode->i_cdev. Trình điều khiển lưu con trỏ tới cấu trúc này trong file->private_data để các thao tác đọc, ghi và đóng tệp truy cập đúng thiết bị [2, 3].')
 section('2.1. Khởi tạo và giải phóng')
 para('Driver xin một major động với hai minor liên tiếp, tạo lớp sbpipe rồi cấp vùng dữ liệu riêng cho từng minor. Sau khi khởi tạo mutex và hai hàng đợi chờ, driver gọi cdev_init, gán owner, gọi cdev_add rồi mới gọi device_create. devtmpfs tạo hai node /dev/sbpipe0 và /dev/sbpipe1.')
 para('Nếu device_create thất bại, driver hủy cdev vừa thêm, giải phóng vùng nhớ vừa cấp và thu hồi các thiết bị trước theo thứ tự ngược. Cuối cùng, driver hủy lớp và trả dải số. Hai trường owner giữ tham chiếu tới mô-đun trong lúc còn tệp mở.')
@@ -213,16 +252,17 @@ y-=96
 para('Hình 1. Ba byte nằm ở cuối mảng và hai byte nằm ở đầu mảng. Đọc 4 byte sẽ đưa head về 1. Byte E vẫn ở ô 1, còn tail vẫn bằng 2.','r',gray)
 section('2.3. Các bất biến')
 code(['0 <= count && count <= capacity','0 <= head && head < capacity','0 <= tail && tail < capacity','tail == (head + count) % capacity'])
-para('Khi head trùng tail, count bằng 0 nếu rỗng và bằng capacity nếu đầy. Cả hai chỉ số chỉ tiến sau khi sao chép thành công. Tham số capacity chỉ đọc sau khi nạp. Driver từ chối giá trị dưới 64 để mọi lần ghi nguyên tử có thể hoàn tất khi vòng trống.')
+para('Chỉ số head xác định vị trí đọc tiếp theo, tail xác định vị trí ghi tiếp theo và count là số byte hợp lệ. Khi head trùng tail, bộ đệm rỗng nếu count bằng 0 và đầy nếu count bằng capacity.')
+para('Trình điều khiển chỉ cập nhật chỉ số tương ứng sau khi sao chép thành công. Tham số capacity chỉ cho phép đọc sau khi nạp. Giá trị dưới 64 bị từ chối vì ngay cả khi rỗng, bộ đệm cũng không đủ chỗ cho một lần ghi nguyên tử 64 byte.')
 
 head('ĐỒNG THỜI','3. Khóa, chờ và đánh thức')
 table([145,140,215],[['Biến dùng chung','Cách bảo vệ','Mục đích'],['~data, head, tail','Mutex riêng của mỗi minor','Giữ liền mạch hai đoạn sao chép, tránh hai bên dùng cùng ô.'],['~count, writers','Cùng mutex khi xét và cập nhật','Điều kiện chờ đọc bằng READ_ONCE. Cập nhật bằng WRITE_ONCE.'],['~rd, wr','Cơ chế wait queue của kernel','Quản lý danh sách chờ đọc và ghi. Mỗi minor có hai hàng đợi.'],['~capacity','Chỉ đọc sau khi nạp','Không đổi trong thời gian mô-đun hoạt động.'],['~devs, base_dev, sb_class, cdev','Vòng đời mô-đun và tham chiếu owner','Khởi tạo trước khi dùng. Gỡ theo thứ tự ngược sau khi đóng tệp.']],True)
 section('3.1. Vì sao dùng mutex')
 para('Sao chép giữa kernel và ứng dụng có thể gây lỗi trang và làm luồng ngủ. Vì vậy vùng sao chép dùng mutex. Driver không giữ spinlock của riêng mình. Khi phải chờ phía bên kia thay đổi trạng thái, luồng luôn nhả mutex trước lúc ngủ [4].')
 section('3.2. Đường đọc và đường ghi')
-para('Đọc. Khi có dữ liệu, lấy tối đa số byte yêu cầu rồi giảm count. Nếu hết dữ liệu và writers bằng 0, trả EOF. Nếu còn đầu ghi, nhả khóa, chờ trên rd đến khi có dữ liệu hoặc writers về 0. Sau khi đọc thành công, nhả khóa rồi đánh thức wr.')
-para('Ghi. Với yêu cầu tối đa 64 byte, cần đủ chỗ cho toàn bộ. Với yêu cầu lớn hơn, chỉ cần một ô trống. Nếu thiếu, nhả khóa rồi chờ trên wr. Khi đủ, sao chép tối đa phần trống, tăng count, nhả khóa và đánh thức rd.')
-para('Mở O_WRONLY hoặc O_RDWR làm tăng writers. dup chia sẻ cùng đối tượng tệp. Chỉ lần release cuối mới giảm bộ đếm và báo cho rd kiểm tra lại EOF. Hai thiết bị không dùng chung bộ đếm này.')
+para('Khi có dữ liệu, luồng đọc lấy tối đa số byte yêu cầu, cập nhật head và giảm count. Sau đó, luồng đọc nhả mutex và đánh thức các luồng ghi đang chờ trên wr. Nếu bộ đệm rỗng và writers bằng 0, read trả về 0 (EOF). Nếu còn đầu ghi, luồng đọc nhả mutex rồi chờ trên rd đến khi có dữ liệu hoặc writers về 0.')
+para('Với yêu cầu ghi tối đa 64 byte, bộ đệm phải đủ chỗ cho toàn bộ dữ liệu. Với yêu cầu lớn hơn, chỉ cần một ô trống. Khi chưa đủ chỗ, luồng ghi nhả mutex và chờ trên wr. Khi đủ chỗ, luồng ghi sao chép dữ liệu, cập nhật tail và count, nhả khóa rồi đánh thức các luồng đọc trên rd.')
+para('Mỗi lần mở thiết bị với O_WRONLY hoặc O_RDWR làm tăng writers. Lệnh dup tạo thêm một bộ mô tả tệp (fd) trỏ tới cùng đối tượng tệp. Khi tham chiếu cuối cùng tới đối tượng này được giải phóng, release giảm writers và đánh thức các luồng đọc để kiểm tra lại EOF.')
 note('Một lần thức dậy chưa đảm bảo thao tác sẽ thành công','Hai bên đọc có thể cùng thức vì một byte. Bên lấy mutex trước tiêu thụ byte đó. Bên còn lại phải kiểm tra điều kiện lần nữa dưới khóa, nếu cần thì quay lại chờ.')
 
 head('ĐỒNG THỜI','3.3. Xử lý các trường hợp biên')
@@ -237,7 +277,7 @@ table([151,166,183],[['Tình huống','Driver','Ứng dụng quan sát'],['Khôn
 section('Theo dõi khả năng đọc và ghi')
 para('poll_wait đăng ký cả rd và wr trước khi kiểm tra trạng thái. Có dữ liệu thì bật POLLIN, còn chỗ thì bật POLLOUT. Đây là trạng thái tại thời điểm kiểm tra. Luồng khác có thể làm thay đổi nó trước khi ứng dụng gọi read hoặc write [5].')
 
-head('THIẾT KẾ KIỂM THỬ','4. Kiểm tra hành vi đọc và ghi')
+head('THIẾT KẾ KIỂM THỬ','4. Thiết kế kiểm thử đọc và ghi')
 para('Quy ước R1 đến R11 đánh số từ trên xuống theo bảng hành vi bắt buộc trong đề [1]. Các ca dưới đây bắt đầu với FIFO rỗng, dung lượng 4096 byte. Mỗi hàng mô tả điều kiện bổ sung. Sai bất kỳ phép so sánh nào hoặc quá thời hạn đều tính là trượt.')
 table([48,110,181,161],[['Mã','Yêu cầu','Chuẩn bị và thao tác','Tiêu chí đạt'],
 ['T01','Hai minor, stream','Mở cả hai node ở chế độ đọc ghi, không chặn. Gọi lseek. Ghi X vào 0, kiểm tra 1 rồi ghi Y vào 1.','Major bằng nhau, minor 0 và 1. Cả hai báo ESPIPE. Node 1 còn rỗng trước Y. Đọc đúng X và Y.'],
@@ -332,7 +372,7 @@ if 'Skipping BTF generation' in log:
 if copied:
     note('Nguồn dữ liệu','Phụ lục A chép lại nội dung run.log từ văn bản đã định dạng. Phụ lục B dùng tệp dmesg nhận được. Cần đối chiếu với các tệp trong máy ảo để xác nhận từng byte của bản gốc.')
 else:
-    note('Đối chiếu dữ liệu','Bốn mã SHA-256 trong run.log khớp với sbpipe.c, Makefile, tests/check.c và run_tests.sh. PDF đính kèm bốn tệp nhật ký, giữ nguyên từng byte.')
+    note('Đối chiếu dữ liệu',f'Bốn mã SHA-256 trong run.log khớp với sbpipe.c, Makefile, tests/check.c và run_tests.sh tại commit {revision[:7]}. PDF đính kèm bốn tệp nhật ký, giữ nguyên từng byte.')
 
 head('PHÂN TÍCH VÀ NGUỒN','6. Lỗi giữ mutex trong lúc chờ')
 section('Hiện tượng và cách tái hiện')
@@ -345,7 +385,7 @@ para('Bản chuẩn nhả mutex tại dòng 105 rồi gọi wait_event_interrupt
 if b'BUG: soft lockup' in raw['dmesg.log']:
     note('Giới hạn của lần thử','Có thông báo BUG: soft lockup trong lúc khởi động, trước khi nạp driver và trước mốc SBPIPE_BEGIN. T15 chỉ xét khoảng kiểm thử. Xem toàn văn ở phụ lục B. Nên đối chiếu thêm trên máy chạy nhiều CPU vật lý.')
 else:
-    note('Giới hạn của lần thử','Việc không có cảnh báo trong thời gian kiểm thử không chứng minh vắng mọi tranh chấp. Cần đọc cả đường đi của mutex và các điều kiện thức dậy.')
+    note('Giới hạn của lần thử','T04 phát hiện được lỗi giữ mutex đã tạo ra. Kết quả của một lần chạy chưa đủ để loại trừ mọi tranh chấp dữ liệu trên các lịch thực thi khác.')
 section('7. Tài liệu tham khảo')
 for ref in [
 '[1] UET. Bài tập lớn cuối học phần Lập trình điều khiển thiết bị, học kỳ I năm học 2026–2027, trang 1–3.',
@@ -357,6 +397,9 @@ for ref in [
  '[6] QEMU. Arm virt machine. Alpine Linux 3.23, các gói ARM64 trong vm/packages.sha256.'),
  '[7] Linux 7.0. Makefile, dòng 1811 đến 1816, kiểm tra phiên bản trình biên dịch.']:
     para(ref,gap=3)
+draw(M,y-2,'Mã nguồn và bộ kiểm thử tại Git '+revision[:7]+'   /   '+repo_url,'b',12,teal)
+c.linkURL(source_url,(M,y-5,M+D,y+10),relative=0)
+y-=22
 links=[
     ('Kbuild','https://docs.kernel.org/kbuild/modules.html'),
     ('Wait queues','https://docs.kernel.org/driver-api/basics.html#c.wait_event_interruptible'),
@@ -374,7 +417,7 @@ for i,(label,url) in enumerate(links):
     c.linkURL(url,(x,y-8,x+80,y+8),relative=0)
 y-=20
 
-# Log files are attached byte-for-byte. The rendered view wraps only for page width.
+# Đính kèm nguyên tệp. Chỉ ngắt dòng khi hiển thị cho vừa chiều rộng trang.
 for k,fn in enumerate(['run.log','dmesg.log']):
     data=raw[fn]
     lines=data.decode('utf8',errors='replace').splitlines()

@@ -86,7 +86,9 @@ sudo apt install -y python3-reportlab python3-pypdf fonts-crosextra-carlito font
 python3 tools/report.py logs/run.XXXXXX
 ```
 
-PDF nằm trong `output/pdf/`. Công cụ đối chiếu mã nguồn, các kết quả và mốc nhật ký trước khi xuất. Nhật ký và PDF có thể chứa thông tin máy ảo. Các tệp này được lưu cục bộ để nộp báo cáo riêng.
+Nếu chỉ còn gói nén, chạy `python3 tools/report.py sbpipe-run.XXXXXX.tar.gz` với tên gói thực tế. Tệp .tar.gz là dữ liệu đầu vào cho Python. Không chạy tệp nén như một lệnh.
+
+PDF nằm trong `output/pdf/`. Trang đầu có liên kết kho GitHub và phiên bản khớp với bốn mã SHA-256 trong log. Công cụ nhận nhật ký của [bản trước khi dịch chú thích](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f) hoặc [bản tiếng Việt](https://github.com/khoanguyennvk/sbpipe-23020829/tree/86c1546). Nếu không khớp trọn bộ, công cụ dừng. Nhật ký và PDF có thể chứa thông tin máy ảo. Các tệp này được lưu cục bộ để nộp báo cáo riêng.
 
 ## 6. Cấu trúc mã nguồn
 
