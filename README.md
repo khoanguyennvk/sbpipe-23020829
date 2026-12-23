@@ -1,4 +1,4 @@
-# sbpipe trên QEMU ARM64 và Ubuntu x86-64
+# sbpipe trên QEMU ARM64 
 
 **Nguyễn Văn Khoa · 23020829 · K68CE1**
 
@@ -61,76 +61,31 @@ Khi máy khách tắt, kiểm tra mã thoát 0, dòng `ALL PASS` và thư mục 
 
 Lượt QEMU trong báo cáo đạt cả 16 ca. T12 chạy 60,002 giây với 4 luồng ghi và 4 luồng đọc, xử lý 1.389.518 bản ghi tương ứng 88.929.152 byte. Bộ thử không phát hiện mất, trùng hoặc sai nội dung. Cả hai bản đều biên dịch không có cảnh báo. T04 hết hạn ở bản cố ý giữ khóa và đạt ở bản chuẩn.
 
-## 1. Chuẩn bị nếu chạy trực tiếp trên Ubuntu trong VMware
 
-Chạy trong máy ảo Ubuntu x86-64, Linux 7.0.x với ít nhất 2 CPU ảo. Lượt thử Ubuntu trước đây dùng VMware, kernel `7.0.0-43-generic` và 2 CPU ảo. Bộ thử nạp và gỡ mô-đun kernel, bao gồm một phiên bản cố ý giữ khóa trong thời gian có giới hạn. Chỉ thực hiện trong máy ảo thử nghiệm.
-
-Đăng nhập bằng tài khoản thường có quyền `sudo`. Nếu đã có mã nguồn, chuyển đến thư mục chứa Makefile. Đường dẫn cần viết liền để Kbuild xử lý đúng.
-
-```bash
-uname -m
-uname -r
-nproc
-sudo apt update
-sudo apt install -y git build-essential kmod "linux-headers-$(uname -r)"
-cd ~
-git clone https://github.com/khoanguyennvk/sbpipe-23020829.git
-cd sbpipe-23020829
-sha256sum -c tests/source.sha256
-```
-
-Lệnh cuối đối chiếu bốn tệp của bản có chú thích tiếng Việt với [danh sách SHA-256](tests/source.sha256). Kết quả mong đợi là bốn dòng `OK`.
-
-Lần kiểm thử Ubuntu trước đây dùng các tệp trùng với [phiên bản 4b5455f](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f). Mã SHA-256 của lần đó nằm trong [tests/4b5455f.sha256](tests/4b5455f.sha256). Việc dịch chú thích thay đổi mã SHA-256 của `sbpipe.c`, `tests/check.c` và `run_tests.sh`. Các lệnh thực thi và số dòng trong ba tệp này được giữ nguyên.
-
-## 2. Chạy 16 ca kiểm thử trực tiếp trên Ubuntu
-
-Từ thư mục gốc của kho, kiểm tra rằng mô-đun chưa được nạp rồi chạy một lệnh.
-
-```bash
-bash chay_vmware.sh
-echo $?
-```
-
-Script tự kiểm tra môi trường, gọi [run_tests.sh](run_tests.sh) qua `sudo`, biên dịch và thử cả hai phiên bản. T12 chạy ít nhất 60 giây. Một lượt đạt có 16 dòng `PASS Txx`, dòng `ALL PASS` và mã thoát 0. Xem [điều kiện đánh giá từng ca](KIEM_THU.md).
-
-| Thông báo cần đọc trong ngữ cảnh | Ý nghĩa |
-| --- | --- |
-| `FAIL T04` trong phần `negative control` | Bản `DEMO=1` cố ý chờ khi vẫn giữ mutex. Chỉ chấp nhận lỗi hết thời gian `errno=110` và sau đó phải có `PASS T16`. |
-| `PASS T04` trong phần `production module` | Bản chuẩn nhả mutex trước khi chờ và nhận đúng byte `Z`. Các ca trong phần này đều phải đạt. |
-| `Module sbpipe is in use` | T14 giữ một tệp mở khi thử gỡ. Sau khi đóng tệp, mô-đun phải gỡ được. |
-| `Invalid parameters` | T13 yêu cầu kernel từ chối `capacity=63` rồi kiểm tra hoạt động với `capacity=97`. |
-
-Mỗi lần chạy tạo một thư mục riêng `logs/run.XXXXXX/` và gói `sbpipe-run.XXXXXX.tar.gz`. Giữ lại đúng thư mục mà script in ra. `run.log` ghi quá trình biên dịch và kiểm thử, `control.log` ghi kết quả trên bản gây lỗi, `dmesg.log` chứa nhật ký kernel đầy đủ và `during.log` chứa phần từ mốc bắt đầu kiểm thử.
 
 ## 3. Biên dịch và kiểm tra bằng tay
 
-Phần này có thể thực hiện riêng sau khi bộ thử kết thúc. Nếu mô-đun đang được sử dụng, đóng các đầu đọc và ghi trước khi gỡ. Không ép gỡ mô-đun.
+## Biên dịch và nạp thủ công
+
+Trong Terminal Ubuntu (VMware), mở máy khách QEMU:
 
 ```bash
-make clean
-make -j2
-sudo insmod ./sbpipe.ko
-ls -l /dev/sbpipe0 /dev/sbpipe1
-cat /sys/module/sbpipe/parameters/capacity
-printf 'ABCDEF' | sudo tee /dev/sbpipe0 >/dev/null
-sudo head -c 2 /dev/sbpipe0
-echo
-sudo cat /dev/sbpipe0
-echo
-sudo cat /dev/sbpipe1
-sudo rmmod sbpipe
+bash chay_ubuntu.sh shell
 ```
 
-Hai tệp thiết bị có cùng major, minor lần lượt là 0 và 1. Dung lượng mặc định mỗi thiết bị là 4096 byte. Hai lần đọc trên thiết bị 0 lần lượt trả `AB` và `CDEF`. Thiết bị 1 rỗng và không còn đầu ghi nên trả EOF.
+Các lệnh sau chạy **bên trong máy khách QEMU**:
 
-## 4. Kết quả và cảnh báo của lượt Ubuntu trước đây
-
-Trong lần chạy trên Ubuntu nêu trên, cả 16 ca đều đạt. Với 4 luồng ghi và 4 luồng đọc, T12 ghi nhận 18.716.408 bản ghi trong 60,035 giây, tổng cộng 1.197.850.112 byte. Bộ thử không phát hiện bản ghi bị mất, lặp hay sai nội dung. T15 không phát hiện Oops, BUG hoặc WARNING trong khoảng kiểm thử.
-
-Kbuild vẫn báo khác trình biên dịch. Kernel dùng GCC 13.3.0 thuộc gói Ubuntu `13.3.0-6ubuntu2~24.04.1`, còn mô-đun dùng gói `13.3.0-6ubuntu2~24.04.2`. Kết quả trên chưa xác nhận tiêu chí biên dịch không có cảnh báo.
-
-Để thử lại với trình biên dịch khớp kernel, chạy `bash chay_vmware.sh --khop-gcc`. [Công cụ chọn GCC](tools/chon_gcc.sh) kiểm tra chuỗi phiên bản và ưu tiên GCC có sẵn. Với phiên bản kernel nêu trên và Ubuntu 24.04 amd64, công cụ có thể tải một số gói bằng APT và giải nén vào `logs/cc.*` để biên dịch thử. Bước tải cần kết nối mạng. GCC hệ thống được giữ nguyên. Kết quả của chế độ này cần được xác nhận trên máy ảo.
+```bash
+uname -r && uname -m && nproc
+make -j2
+insmod ./sbpipe.ko
+ls -l /dev/sbpipe0 /dev/sbpipe1
+printf 'ABCDEF' > /dev/sbpipe0
+head -c 2 /dev/sbpipe0; echo
+cat /dev/sbpipe0; echo
+rmmod sbpipe
+exit
+```
 
 ## 5. Tạo báo cáo từ nhật ký
 
