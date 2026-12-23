@@ -103,7 +103,6 @@ python3 tools/report.py logs/<ngày-giờ>
 | [run_tests.sh](run_tests.sh) | Điều phối các ca T01 đến T16, nạp, gỡ và kiểm tra nhật ký kernel. |
 | [chay_ubuntu.sh](chay_ubuntu.sh) | Khởi động QEMU từ Ubuntu và chọn chạy đầy đủ hoặc chỉ T04. |
 | [tests/t04.sh](tests/t04.sh) | So sánh hai phiên bản bằng cùng chương trình kiểm tra T04 trong QEMU. |
-
 | [reference/step12.c](reference/step12.c) | Mã simplebuf hai thiết bị dùng làm cơ sở đối chiếu. |
 | [tools/check_ring.py](tools/check_ring.py) | Mô hình kiểm tra chỉ số vòng bằng Python, chạy độc lập với kernel. |
 | [tools/report.py](tools/report.py) | Dựng báo cáo PDF từ nhật ký của một lượt chạy. |
