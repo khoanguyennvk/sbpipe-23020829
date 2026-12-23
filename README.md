@@ -8,7 +8,7 @@ ELT3297 · Lập trình điều khiển thiết bị · Học kỳ I, năm học
 
 ## Chạy lại trên QEMU ARM64
 
-Báo cáo sử dụng QEMU `virt`, 4 CPU Cortex-A57, 2048 MiB RAM, Alpine Linux ARM64, kernel `6.18.68-0-virt`. Bốn tệp đầu vào trong [danh sách SHA-256](tests/source.sha256) trùng với [mã đã thử](https://github.com/khoanguyennvk/sbpipe-23020829/tree/86c1546). Trên máy chủ Windows có Python 3 và QEMU trong PATH, chạy `python vm/run.py --tcg-thread multi`. Có thể chỉ định `--qemu` và `--cache` để dùng đường dẫn riêng.
+Báo cáo sử dụng QEMU `virt`, 4 CPU Cortex-A57, 2048 MiB RAM, Alpine Linux ARM64, kernel 6.18.70-0-virt. Bốn tệp đầu vào trong [danh sách SHA-256](tests/source.sha256) trùng với [mã đã thử](https://github.com/khoanguyennvk/sbpipe-23020829/tree/fa3362a). Trên máy chủ Windows có Python 3 và QEMU trong PATH, chạy `python vm/run.py --tcg-thread multi`. Có thể chỉ định `--qemu` và `--cache` để dùng đường dẫn riêng.
 
 Trên Ubuntu, kể cả Ubuntu chạy trong VMware, mở Terminal. Nếu đây là lần đầu lấy mã, chạy các lệnh sau.
 
@@ -59,7 +59,7 @@ Chỉ lượt đầy đủ chạy T01 đến T16, bao gồm T12 và dòng kết 
 
 Khi máy khách tắt, kiểm tra mã thoát 0, dòng `ALL PASS` và thư mục mà chương trình in ở dòng `Logs`. Tệp `console.log` ghi cổng nối tiếp. Chương trình so sánh SHA-256 của từng nhật ký với giá trị máy khách gửi trước khi ghi ra đĩa. Xem [mô tả các ca thử](KIEM_THU.md). 
 
-Lượt QEMU trong báo cáo đạt cả 16 ca. T12 chạy 60,002 giây với 4 luồng ghi và 4 luồng đọc, xử lý 1.389.518 bản ghi tương ứng 88.929.152 byte. Bộ thử không phát hiện mất, trùng hoặc sai nội dung. Cả hai bản đều biên dịch không có cảnh báo. T04 hết hạn ở bản cố ý giữ khóa và đạt ở bản chuẩn.
+Lượt QEMU trong báo cáo đạt cả 16 ca. T12 chạy 60,055 giây với 4 luồng ghi và 4 luồng đọc, xử lý 145.188 khối tương ứng 9.292.032 byte. Bộ thử không phát hiện mất, trùng hoặc sai nội dung. Cả hai bản đều biên dịch không có cảnh báo. T04 hết hạn ở bản cố ý giữ khóa và đạt ở bản chuẩn.
 
 
 ## Biên dịch và nạp thủ công
