@@ -63,7 +63,7 @@ Lượt QEMU trong báo cáo đạt cả 16 ca. T12 chạy 60,002 giây với 4 
 
 
 
-## 3. Biên dịch và kiểm tra bằng tay
+##  Biên dịch và kiểm tra bằng tay
 
 ## Biên dịch và nạp thủ công
 
@@ -87,7 +87,7 @@ rmmod sbpipe
 exit
 ```
 
-## 5. Tạo báo cáo từ nhật ký
+##  Tạo báo cáo từ nhật ký
 
 Thay `logs/run.XXXXXX` bằng đường dẫn đến thư mục đã chạy đạt. Với QEMU, đây là `logs/<ngày-giờ>` ghi ở dòng `Logs`. Chạy với tài khoản thường trong thư mục gốc của kho.
 
@@ -96,11 +96,7 @@ sudo apt install -y python3-reportlab python3-pypdf fonts-crosextra-carlito font
 python3 tools/report.py logs/run.XXXXXX
 ```
 
-Nếu chỉ còn gói nén, chạy `python3 tools/report.py sbpipe-run.XXXXXX.tar.gz` với tên gói thực tế. Tệp .tar.gz là dữ liệu đầu vào cho Python. Không chạy tệp nén như một lệnh.
-
-PDF nằm trong `output/pdf/`. Trang đầu có liên kết kho GitHub và phiên bản khớp với bốn mã SHA-256 trong log. Công cụ nhận nhật ký của [bản trước khi dịch chú thích](https://github.com/khoanguyennvk/sbpipe-23020829/tree/4b5455f) hoặc [bản tiếng Việt](https://github.com/khoanguyennvk/sbpipe-23020829/tree/86c1546). Nếu không khớp trọn bộ, công cụ dừng. Nhật ký và PDF có thể chứa thông tin máy ảo. Các tệp này được lưu cục bộ để nộp báo cáo riêng.
-
-## 6. Cấu trúc mã nguồn
+##  Cấu trúc mã nguồn
 
 | Tệp | Nội dung |
 | --- | --- |
